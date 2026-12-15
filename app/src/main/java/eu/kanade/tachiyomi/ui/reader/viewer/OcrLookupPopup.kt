@@ -159,6 +159,8 @@ fun OcrLookupPopup(
     isRecursiveChild: Boolean = false,
     modifier: Modifier = Modifier,
     titleId: String? = null,
+    /** When set, shows an "Explain with AI" bar under the results (manga reader only). */
+    onExplain: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1295,6 +1297,14 @@ fun OcrLookupPopup(
                     )
                 }
                 }
+                if (onExplain != null && !isRecursiveChild) {
+                    AiExplainBar(
+                        eInkMode = eInkMode,
+                        isDark = isDark,
+                        background = BgColor,
+                        onClick = onExplain,
+                    )
+                }
             }
         }
     }
@@ -1427,4 +1437,42 @@ private fun lookupWithSearchResolution(
         result = lookupOne(current)
     }
     return result
+}
+
+@Composable
+private fun AiExplainBar(
+    eInkMode: Boolean,
+    isDark: Boolean,
+    background: Color,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val textColor = if (eInkMode) {
+        if (isDark) Color.White else Color.Black
+    } else {
+        colorScheme.primary
+    }
+    val borderColor = if (eInkMode) textColor else colorScheme.outlineVariant
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawLine(
+                    color = borderColor,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .clickable(onClick = onClick),
+        color = background,
+    ) {
+        Text(
+            text = "Explain with AI",
+            style = MaterialTheme.typography.labelLarge,
+            color = textColor,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        )
+    }
 }

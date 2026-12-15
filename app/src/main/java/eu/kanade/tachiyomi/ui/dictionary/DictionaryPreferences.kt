@@ -305,6 +305,17 @@ class DictionaryPreferences(
     fun lastDictUpdateCheck() = preferenceStore.getLong("pref_last_dict_update_check", 0L)
     fun dictUpdateCheckState() = preferenceStore.getString("pref_dict_update_check_state", "idle")
 
+    // -------------------------------------------------------------------------
+    // AI explanations (Gemini)
+    // -------------------------------------------------------------------------
+
+    fun aiExplainEnabled() = preferenceStore.getBoolean("pref_ai_explain_enabled", false)
+
+    /** Private key: excluded from backups. */
+    fun geminiApiKey() = preferenceStore.getString(Preference.privateKey("pref_ai_gemini_api_key"), "")
+
+    fun geminiModel() = preferenceStore.getString("pref_ai_gemini_model", chimahon.ai.GeminiClient.DEFAULT_MODEL)
+
     companion object {
         const val FREQ_HARMONIC = "harmonic"
         const val FREQ_AVERAGE = "average"

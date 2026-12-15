@@ -395,6 +395,8 @@ object SettingsOcrScreen : SearchableSettings {
                 ),
             ),
 
+            getAiExplanationsGroup(dictionaryPreferences),
+
             // 5. Cache Storage
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.pref_category_cache_storage),
@@ -421,6 +423,80 @@ object SettingsOcrScreen : SearchableSettings {
                                 }
                             },
                         )
+                    },
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getAiExplanationsGroup(dictionaryPreferences: DictionaryPreferences): Preference.PreferenceGroup {
+        val aiExplainer = remember { Injekt.get<eu.kanade.tachiyomi.data.ai.AiExplainer>() }
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        val enabledPref = dictionaryPreferences.aiExplainEnabled()
+        val enabled by enabledPref.collectAsState()
+        val apiKeyPref = dictionaryPreferences.geminiApiKey()
+        val apiKey by apiKeyPref.collectAsState()
+        val modelPref = dictionaryPreferences.geminiModel()
+        var isTesting by remember { mutableStateOf(false) }
+        var aiCacheSize by remember { mutableStateOf<Long?>(null) }
+
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            aiCacheSize = aiExplainer.cacheSizeBytes()
+        }
+
+        return Preference.PreferenceGroup(
+            title = "AI explanations",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = enabledPref,
+                    title = "Explain bubbles with AI",
+                    subtitle = "Adds an Explain button to the manga lookup popup. Uses Google Gemini with your own API key; the page's OCR text is sent to Google.",
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = apiKeyPref,
+                    title = "Gemini API key",
+                    subtitle = if (apiKey.isBlank()) "Not set. Get one at aistudio.google.com" else "Set (\u2026${apiKey.takeLast(4)})",
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = modelPref,
+                    title = "Gemini model",
+                    subtitle = "%s",
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = "Test API key",
+                    subtitle = if (isTesting) "Testing\u2026" else "Sends a tiny request to check the key and model",
+                    enabled = enabled && apiKey.isNotBlank() && !isTesting,
+                    onClick = {
+                        isTesting = true
+                        scope.launch {
+                            val error = try {
+                                aiExplainer.testKey()
+                                null
+                            } catch (e: chimahon.ai.AiExplainException) {
+                                e.message
+                            } catch (e: Exception) {
+                                e.message ?: "Unknown error"
+                            }
+                            isTesting = false
+                            withUIContext {
+                                context.toast(error ?: "Gemini key works")
+                            }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = "Clear saved explanations",
+                    subtitle = "Saved explanations: ${aiCacheSize?.let { android.text.format.Formatter.formatShortFileSize(context, it) } ?: "..."}",
+                    onClick = {
+                        scope.launch {
+                            aiExplainer.clearCache()
+                            aiCacheSize = aiExplainer.cacheSizeBytes()
+                            withUIContext { context.toast("Cleared saved explanations") }
+                        }
                     },
                 ),
             ),
