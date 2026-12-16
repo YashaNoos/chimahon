@@ -510,6 +510,9 @@ class WebtoonPageHolder(
     val hasActiveOcrBlock: Boolean
         get() = frame.activeOcrBlock != null
 
+    /** OCR text of this page in reading order and the active bubble's index; see [ReaderPageImageView.ocrPageContext]. */
+    fun ocrPageContext(): Pair<List<String>, Int>? = frame.ocrPageContext()
+
     /**
      * Dismiss the active OCR block on this page, clearing the highlight and closing the popup.
      * No-op when no block is active.

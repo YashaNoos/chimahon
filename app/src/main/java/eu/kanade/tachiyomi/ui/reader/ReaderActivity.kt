@@ -251,6 +251,8 @@ class ReaderActivity : BaseActivity() {
     private var ocrPopupState by mutableStateOf<OcrPopupState?>(null)
     private var ocrPopupVisible by mutableStateOf(false)
     private var ocrSelectionPanelState by mutableStateOf<OcrSelectionPanelState?>(null)
+    private var aiExplainSheetRequest by mutableStateOf<chimahon.ai.AiExplainRequest?>(null)
+    private val aiExplainer: eu.kanade.tachiyomi.data.ai.AiExplainer by lazy { Injekt.get() }
     private var ocrRegionSelecting by mutableStateOf(false)
     private var ocrRegionScanning by mutableStateOf(false)
     private var ocrRegionJob: Job? = null
@@ -310,6 +312,7 @@ class ReaderActivity : BaseActivity() {
         val mediaInfo: chimahon.MediaInfo? = null,
         val sourcePage: ReaderPage? = null,
         val deferredLookup: kotlinx.coroutines.Deferred<chimahon.DictionaryRepository.LookupResult2>? = null,
+        val aiRequest: chimahon.ai.AiExplainRequest? = null,
     )
 
     private data class OcrSelectionPanelState(
@@ -841,6 +844,22 @@ class ReaderActivity : BaseActivity() {
                     }
                 },
                 titleId = viewModel.state.value.manga?.id?.toString(),
+                onExplain = popupState?.aiRequest
+                    ?.takeIf { aiExplainer.isAvailable() }
+                    ?.let { request ->
+                        {
+                            ocrPopupVisible = false
+                            aiExplainSheetRequest = request
+                        }
+                    },
+            )
+        }
+
+        aiExplainSheetRequest?.let { request ->
+            eu.kanade.tachiyomi.ui.reader.viewer.AiExplanationSheet(
+                request = request,
+                explain = { req, forceRefresh -> aiExplainer.explain(req, forceRefresh) },
+                onDismiss = { aiExplainSheetRequest = null },
             )
         }
 
@@ -877,7 +896,8 @@ class ReaderActivity : BaseActivity() {
                                     lookupString, fullText, charOffset, ocrWebView!!, dictionaryRepository,
                                     rect?.left ?: anchorX, rect?.top ?: anchorY,
                                     rect?.width() ?: anchorWidth, rect?.height() ?: anchorHeight,
-                                    isVertical, getOrRefreshLookupPaths().first, mediaInfo, sourcePage, null
+                                    isVertical, getOrRefreshLookupPaths().first, mediaInfo, sourcePage, null,
+                                    aiRequest = buildAiExplainRequest(fullText, sourcePage),
                                 )
                                 ocrSelectionPanelState = null
                                 ocrPopupVisible = true
@@ -936,7 +956,8 @@ class ReaderActivity : BaseActivity() {
                                     lookupString, fullText, charOffset, ocrWebView!!, dictionaryRepository,
                                     rect?.left ?: anchorX, rect?.top ?: anchorY,
                                     rect?.width() ?: anchorWidth, rect?.height() ?: anchorHeight,
-                                    isVertical, getOrRefreshLookupPaths().first, mediaInfo, sourcePage, null
+                                    isVertical, getOrRefreshLookupPaths().first, mediaInfo, sourcePage, null,
+                                    aiRequest = buildAiExplainRequest(fullText, sourcePage),
                                 )
                                 ocrSelectionPanelState = null
                                 ocrPopupVisible = true
@@ -2589,6 +2610,41 @@ class ReaderActivity : BaseActivity() {
     // ==================== Dictionary Popup State ====================
     private var ocrWebView: android.webkit.WebView? = null
     private val dictionaryRepository: chimahon.DictionaryRepository by injectLazy()
+
+    /**
+     * Builds the AI explanation request for the tapped bubble: its text plus every
+     * other OCR bubble on the same page, in reading order. Must run on the main thread.
+     */
+    private fun buildAiExplainRequest(bubbleText: String, sourcePage: ReaderPage?): chimahon.ai.AiExplainRequest? {
+        if (bubbleText.isBlank()) return null
+        val pageContext: Pair<List<String>, Int>? = when (val viewer = viewModel.state.value.viewer) {
+            is PagerViewer -> (0 until viewer.pager.childCount).firstNotNullOfOrNull { i ->
+                (viewer.pager.getChildAt(i) as? PagerPageHolder)
+                    ?.takeIf { it.hasActiveOcrBlock }
+                    ?.ocrPageContext()
+            }
+            is WebtoonViewer -> (0 until viewer.recycler.childCount).firstNotNullOfOrNull { i ->
+                (viewer.recycler.getChildViewHolder(viewer.recycler.getChildAt(i)) as? WebtoonPageHolder)
+                    ?.takeIf { it.hasActiveOcrBlock }
+                    ?.ocrPageContext()
+            }
+            else -> null
+        }
+        val state = viewModel.state.value
+        val chapterId = try {
+            sourcePage?.chapter?.chapter?.id
+        } catch (_: UninitializedPropertyAccessException) {
+            null
+        } ?: state.currentChapter?.chapter?.id
+        return chimahon.ai.AiExplainRequest(
+            bubbleText = pageContext?.let { (texts, index) -> texts.getOrNull(index) } ?: bubbleText,
+            pageTexts = pageContext?.first.orEmpty(),
+            bubbleIndex = pageContext?.second ?: -1,
+            mangaId = state.manga?.id,
+            chapterId = chapterId,
+            pageIndex = sourcePage?.index,
+        )
+    }
 
     private fun ensureOcrResources() {
         ocrWebView ?: createOcrWebView(this).also { ocrWebView = it }

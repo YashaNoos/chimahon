@@ -335,6 +335,9 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { WordAudioService(app) }
 
         addSingletonFactory { LensClient() }
+        addSingletonFactory { chimahon.ai.GeminiClient() }
+        addSingletonFactory { chimahon.ai.ExplanationCache(java.io.File(app.filesDir, "ai_explanations")) }
+        addSingletonFactory { eu.kanade.tachiyomi.data.ai.AiExplainer(get(), get(), get()) }
         addSingletonFactory { LocalOcrBridge(app) }
         addSingletonFactory { PaddleOcrBridge(app) }
         addSingletonFactory { ModelVersionResolver(get<NetworkHelper>().client) }

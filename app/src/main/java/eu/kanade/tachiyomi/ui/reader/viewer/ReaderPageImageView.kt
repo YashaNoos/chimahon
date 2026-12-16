@@ -145,6 +145,19 @@ open class ReaderPageImageView @JvmOverloads constructor(
     internal var ocrBlocks: List<OcrTextBlock> = emptyList()
     internal var activeOcrBlock: OcrTextBlock? = null
     val hasActiveOcrBlock: Boolean get() = activeOcrBlock != null
+
+    /**
+     * Text of every OCR bubble on this page in approximate reading order, plus the
+     * index of the active bubble (-1 if none). Used as context for AI explanations.
+     */
+    fun ocrPageContext(): Pair<List<String>, Int>? {
+        val blocks = ocrBlocks
+        if (blocks.isEmpty()) return null
+        val ordered = orderOcrBlocksForReading(blocks)
+        val active = activeOcrBlock
+        val texts = ordered.map { block -> block.orderedDisplayText.ifBlank { block.fullText } }
+        return texts to (active?.let { ordered.indexOf(it) } ?: -1)
+    }
     internal var activeOcrCharOffset: Int = 0
     internal var activeOcrMatchedCount: Int = 0
     internal var ocrLayoutCache: Pair<OcrTextBlock, StaticLayout>? = null

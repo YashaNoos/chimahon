@@ -241,3 +241,19 @@ private fun trimLineOverlap(prev: String, curr: String): String {
     }
     return curr.trimStart()
 }
+
+/**
+ * Sorts blocks into approximate manga reading order: top to bottom in bands, and
+ * within a band right-to-left for vertical text or left-to-right for horizontal.
+ * Good enough as context for AI explanations; not used for lookups.
+ */
+fun orderOcrBlocksForReading(blocks: List<OcrTextBlock>): List<OcrTextBlock> {
+    if (blocks.size < 2) return blocks
+    val mostlyVertical = blocks.count { it.vertical } * 2 >= blocks.size
+    val bandHeight = 0.2f
+    return blocks.sortedWith(
+        compareBy<OcrTextBlock> { ((it.ymin + it.ymax) / 2f / bandHeight).toInt() }
+            .thenBy { if (mostlyVertical) -it.xmax else it.xmin }
+            .thenBy { it.ymin },
+    )
+}
