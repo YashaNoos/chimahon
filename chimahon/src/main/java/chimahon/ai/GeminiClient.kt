@@ -63,7 +63,8 @@ class GeminiClient(
         val (code, responseText) = try {
             client.newCall(httpRequest).execute().use { it.code to it.body.string() }
         } catch (e: IOException) {
-            throw AiExplainException("Couldn't reach Gemini. Check your connection.", e)
+            val detail = listOfNotNull(e::class.simpleName, e.message).joinToString(": ")
+            throw AiExplainException("Couldn't reach Gemini. Check your connection.\n($detail)", e)
         }
         if (code !in 200..299) throw AiExplainException(errorMessage(code, responseText))
         extractText(responseText)
